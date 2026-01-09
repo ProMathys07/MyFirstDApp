@@ -1,0 +1,20 @@
+{
+  "name": "block",
+  "version": "1.0.0",
+  "description": "DApp SimpleStorage - TP Bachelor",
+  "main": "index.js",
+  "scripts": {
+    "test": "npx hardhat test",
+    "compile": "npx hardhat compile",
+    "deploy": "npx hardhat run scripts/deploy.js --network localhost",
+    "node": "npx hardhat node",
+    "dev": "live-server --port=5500"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ethers": "^4.0.4",
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "ethers": "^6.16.0",
+    "hardhat": "^2.28.3",
+    "live-server": "^1.2.2"
+  }
+}

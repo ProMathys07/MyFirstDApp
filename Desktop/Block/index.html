@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stellar Storage | DApp Future</title>
+    <!-- On utilise Ethers.js v6 via CDN (plus moderne et léger) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #8a2be2;
+            --secondary: #00d4ff;
+            --bg-glass: rgba(255, 255, 255, 0.1);
+            --border-glass: rgba(255, 255, 255, 0.2);
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: #0f0c29 url('assets/bg.png') no-repeat center center fixed;
+            background-size: cover;
+            color: white;
+            height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* Effet Glassmorphism Premium */
+        .container {
+            background: var(--bg-glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glass);
+            border-radius: 24px;
+            padding: 40px;
+            width: 400px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            text-align: center;
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        h1 {
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 28px;
+        }
+
+        p.subtitle {
+            opacity: 0.7;
+            font-weight: 300;
+            margin-bottom: 30px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 50px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 25px;
+            transition: all 0.3s ease;
+        }
+
+        .disconnected {
+            background: rgba(255, 71, 87, 0.2);
+            color: #ff4757;
+        }
+
+        .connected {
+            background: rgba(46, 213, 115, 0.2);
+            color: #2ed573;
+            box-shadow: 0 0 15px rgba(46, 213, 115, 0.3);
+        }
+
+        .input-group {
+            margin: 20px 0;
+            text-align: left;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-glass);
+            border-radius: 12px;
+            color: white;
+            font-size: 16px;
+            box-sizing: border-box;
+            transition: border 0.3s;
+        }
+
+        input:focus {
+            border-color: var(--secondary);
+            outline: none;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(90deg, var(--primary), #b533ff);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(138, 43, 226, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid var(--border-glass);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .valeur-box {
+            margin-top: 25px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 12px;
+        }
+
+        .valeur-label {
+            font-size: 14px;
+            opacity: 0.6;
+        }
+
+        .valeur-display {
+            font-size: 32px;
+            font-weight: 600;
+            color: var(--secondary);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+        <h1>Stellar Storage</h1>
+        <p class="subtitle">La blockchain simplifiée.</p>
+
+        <div id="status" class="status-badge disconnected">Non Connecté</div>
+
+        <button id="connectBtn" class="btn-primary">Connecter Wallet</button>
+
+        <div class="input-group">
+            <input type="number" id="newValueInput" placeholder="Nouvelle valeur..." disabled>
+            <button id="setBtn" class="btn-secondary" disabled>Enregistrer sur Chain</button>
+        </div>
+
+        <div class="valeur-box">
+            <div class="valeur-label">Valeur actuelle</div>
+            <div id="valeurDisplay" class="valeur-display">--</div>
+            <button id="getBtn" class="btn-secondary" style="margin-top: 10px; padding: 8px;"
+                disabled>Rafraîchir</button>
+        </div>
+    </div>
+
+    <script>
+        // --- LOGIQUE WEB3 HUMANISÉE ---
+        let signer = null;
+        let contract = null;
+
+        // On remplira ces variables après le déploiement
+        const CONTRACT_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+        const CONTRACT_ABI = [
+            "function getValue() public view returns (uint256)",
+            "function setValue(uint256 _newValue) public",
+            "event ValueChanged(uint256 newValue)"
+        ];
+
+        const connectBtn = document.getElementById('connectBtn');
+        const setBtn = document.getElementById('setBtn');
+        const getBtn = document.getElementById('getBtn');
+        const statusDiv = document.getElementById('status');
+        const valeurDisplay = document.getElementById('valeurDisplay');
+        const input = document.getElementById('newValueInput');
+
+        async function init() {
+            connectBtn.addEventListener('click', connectWallet);
+            setBtn.addEventListener('click', updateValue);
+            getBtn.addEventListener('click', fetchValue);
+
+            if (!window.ethereum) {
+                console.log("Attention : MetaMask n'est pas encore détecté.");
+            }
+        }
+
+        async function connectWallet() {
+            try {
+                // On demande l'accès au compte
+                const provider = new ethers.BrowserProvider(window.ethereum);
+                signer = await provider.getSigner();
+
+                // On prépare le contrat
+                contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
+
+                // Mise à jour UI
+                statusDiv.innerText = "Connecté";
+                statusDiv.className = "status-badge connected";
+                connectBtn.style.display = 'none';
+                setBtn.disabled = false;
+                getBtn.disabled = false;
+                input.disabled = false;
+
+                console.log("Connecté en tant que :", await signer.getAddress());
+
+                // On récupère la première valeur
+                await fetchValue();
+            } catch (err) {
+                console.error("Erreur de connexion :", err);
+            }
+        }
+
+        async function fetchValue() {
+            if (!contract) return;
+            valeurDisplay.innerText = "...";
+            try {
+                const val = await contract.getValue();
+                valeurDisplay.innerText = val.toString();
+            } catch (err) {
+                console.error("Impossible de lire :", err);
+                valeurDisplay.innerText = "Error";
+            }
+        }
+
+        async function updateValue() {
+            if (!contract || !input.value) return;
+
+            const btnOriginalText = setBtn.innerText;
+            setBtn.innerText = "En cours...";
+            setBtn.disabled = true;
+
+            try {
+                const tx = await contract.setValue(input.value);
+                await tx.wait(); // On attend que la transaction soit minée
+                console.log("Transaction confirmée !");
+
+                await fetchValue(); // On rafraîchit l'affichage
+                input.value = "";
+            } catch (err) {
+                console.error("Échec de la transaction :", err);
+            } finally {
+                setBtn.innerText = btnOriginalText;
+                setBtn.disabled = false;
+            }
+        }
+
+        // Lancement
+        init();
+    </script>
+</body>
+
+</html>
