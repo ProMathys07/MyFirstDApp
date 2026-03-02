@@ -18,15 +18,16 @@
 
         body {
             font-family: 'Outfit', sans-serif;
-            background: #0f0c29 url('assets/bg.png') no-repeat center center fixed;
+            background: #0f0c29;
             background-size: cover;
             color: white;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
             display: flex;
             align-items: center;
             justify-content: center;
-            overflow: hidden;
+            overflow-y: auto;
+            padding: 20px 0;
         }
 
         /* Effet Glassmorphism Premium */
@@ -37,7 +38,7 @@
             border: 1px solid var(--border-glass);
             border-radius: 24px;
             padding: 40px;
-            width: 400px;
+            width: 450px;
             box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
             text-align: center;
             animation: fadeIn 0.8s ease-out;
@@ -93,6 +94,7 @@
             font-size: 16px;
             box-sizing: border-box;
             transition: border 0.3s;
+            margin-bottom: 10px;
         }
 
         input:focus {
@@ -109,7 +111,7 @@
             font-weight: 600;
             cursor: pointer;
             transition: all 0.3s;
-            margin-top: 10px;
+            margin-top: 5px;
         }
 
         .btn-primary {
@@ -152,9 +154,16 @@
         }
 
         .valeur-display {
-            font-size: 32px;
+            font-size: 24px;
             font-weight: 600;
             color: var(--secondary);
+            word-break: break-all;
+        }
+
+        .oracle-section {
+            margin-top: 20px;
+            border-top: 1px solid var(--border-glass);
+            padding-top: 20px;
         }
 
         @keyframes fadeIn {
@@ -174,50 +183,70 @@
 <body>
 
     <div class="container">
-        <h1>Stellar Storage</h1>
-        <p class="subtitle">La blockchain simplifiée.</p>
+        <h1>Stellar Advanced Storage</h1>
+        <p class="subtitle">Blockchain & Oracles & IPFS</p>
 
         <div id="status" class="status-badge disconnected">Non Connecté</div>
 
         <button id="connectBtn" class="btn-primary">Connecter Wallet</button>
 
         <div class="input-group">
-            <input type="number" id="newValueInput" placeholder="Nouvelle valeur..." disabled>
-            <button id="setBtn" class="btn-secondary" disabled>Enregistrer sur Chain</button>
+            <input type="number" id="newValueInput" placeholder="Nouvelle valeur numérique..." disabled>
+            <button id="setBtn" class="btn-secondary" disabled>Mettre à jour Valeur</button>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="newIpfsInput" placeholder="Nouveau Hash IPFS..." disabled>
+            <button id="setIpfsBtn" class="btn-secondary" disabled>Enregistrer Metadata</button>
         </div>
 
         <div class="valeur-box">
             <div class="valeur-label">Valeur actuelle</div>
             <div id="valeurDisplay" class="valeur-display">--</div>
-            <button id="getBtn" class="btn-secondary" style="margin-top: 10px; padding: 8px;"
-                disabled>Rafraîchir</button>
+
+            <div class="valeur-label" style="margin-top: 15px;">Hash IPFS</div>
+            <div id="ipfsDisplay" class="valeur-display" style="font-size: 16px;">--</div>
+
+            <button id="refreshBtn" class="btn-secondary" style="margin-top: 15px; padding: 8px;"
+                disabled>Rafraîchir tout</button>
+        </div>
+
+        <div class="oracle-section">
+            <div class="valeur-label">Prix ETH/USD (via Chainlink)</div>
+            <div id="priceDisplay" class="valeur-display">$ --</div>
         </div>
     </div>
 
     <script>
-        // --- LOGIQUE WEB3 HUMANISÉE ---
         let signer = null;
         let contract = null;
 
-        // On remplira ces variables après le déploiement
-        const CONTRACT_ADDRESS = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+        // Adresse de AdvancedStorage déployé sur localhost
+        const CONTRACT_ADDRESS = '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0';
         const CONTRACT_ABI = [
-            "function getValue() public view returns (uint256)",
+            "function value() public view returns (uint256)",
+            "function ipfsMetadataHash() public view returns (string)",
+            "function getLatestPrice() public view returns (int256)",
             "function setValue(uint256 _newValue) public",
-            "event ValueChanged(uint256 newValue)"
+            "function setMetadata(string memory _hash) public"
         ];
 
         const connectBtn = document.getElementById('connectBtn');
         const setBtn = document.getElementById('setBtn');
-        const getBtn = document.getElementById('getBtn');
+        const setIpfsBtn = document.getElementById('setIpfsBtn');
+        const refreshBtn = document.getElementById('refreshBtn');
         const statusDiv = document.getElementById('status');
         const valeurDisplay = document.getElementById('valeurDisplay');
+        const ipfsDisplay = document.getElementById('ipfsDisplay');
+        const priceDisplay = document.getElementById('priceDisplay');
         const input = document.getElementById('newValueInput');
+        const ipfsInput = document.getElementById('newIpfsInput');
 
         async function init() {
             connectBtn.addEventListener('click', connectWallet);
             setBtn.addEventListener('click', updateValue);
-            getBtn.addEventListener('click', fetchValue);
+            setIpfsBtn.addEventListener('click', updateIpfs);
+            refreshBtn.addEventListener('click', fetchData);
 
             if (!window.ethereum) {
                 console.log("Attention : MetaMask n'est pas encore détecté.");
@@ -226,65 +255,69 @@
 
         async function connectWallet() {
             try {
-                // On demande l'accès au compte
                 const provider = new ethers.BrowserProvider(window.ethereum);
                 signer = await provider.getSigner();
-
-                // On prépare le contrat
                 contract = new ethers.Contract(CONTRACT_ADDRESS, CONTRACT_ABI, signer);
 
-                // Mise à jour UI
                 statusDiv.innerText = "Connecté";
                 statusDiv.className = "status-badge connected";
                 connectBtn.style.display = 'none';
+
                 setBtn.disabled = false;
-                getBtn.disabled = false;
+                setIpfsBtn.disabled = false;
+                refreshBtn.disabled = false;
                 input.disabled = false;
+                ipfsInput.disabled = false;
 
-                console.log("Connecté en tant que :", await signer.getAddress());
-
-                // On récupère la première valeur
-                await fetchValue();
+                console.log("Connecté :", await signer.getAddress());
+                await fetchData();
             } catch (err) {
                 console.error("Erreur de connexion :", err);
             }
         }
 
-        async function fetchValue() {
+        async function fetchData() {
             if (!contract) return;
-            valeurDisplay.innerText = "...";
             try {
-                const val = await contract.getValue();
+                const val = await contract.value();
+                const ipfs = await contract.ipfsMetadataHash();
+                const price = await contract.getLatestPrice();
+
                 valeurDisplay.innerText = val.toString();
+                ipfsDisplay.innerText = ipfs || "Aucun";
+
+                // Le prix a 8 décimales
+                const formattedPrice = Number(price) / 100000000;
+                priceDisplay.innerText = `$ ${formattedPrice.toFixed(2)}`;
             } catch (err) {
-                console.error("Impossible de lire :", err);
-                valeurDisplay.innerText = "Error";
+                console.error("Erreur lecture :", err);
             }
         }
 
         async function updateValue() {
             if (!contract || !input.value) return;
-
-            const btnOriginalText = setBtn.innerText;
-            setBtn.innerText = "En cours...";
-            setBtn.disabled = true;
-
             try {
                 const tx = await contract.setValue(input.value);
-                await tx.wait(); // On attend que la transaction soit minée
-                console.log("Transaction confirmée !");
-
-                await fetchValue(); // On rafraîchit l'affichage
+                await tx.wait();
+                await fetchData();
                 input.value = "";
             } catch (err) {
-                console.error("Échec de la transaction :", err);
-            } finally {
-                setBtn.innerText = btnOriginalText;
-                setBtn.disabled = false;
+                console.error("Erreur setValue :", err);
             }
         }
 
-        // Lancement
+        async function updateIpfs() {
+            if (!contract || !ipfsInput.value) return;
+            try {
+                const tx = await contract.setMetadata(ipfsInput.value);
+                await tx.wait();
+                await fetchData();
+                ipfsInput.value = "";
+            } catch (err) {
+                console.error("Erreur setMetadata :", err);
+            }
+        }
+
         init();
     </script>
 </body>
